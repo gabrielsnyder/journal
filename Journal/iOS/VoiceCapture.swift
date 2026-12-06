@@ -43,7 +43,7 @@ final class VoiceCapture {
             phase = .idle
             return
         }
-        guard let clipID = session.attachClip(audio: audio, duration: duration) else {
+        guard let clipID = session.attachAudio(audio, duration: duration) else {
             message = "Couldn't save the recording."
             phase = .idle
             return
@@ -55,7 +55,7 @@ final class VoiceCapture {
 
     /// Transcribe a stored clip again (after an earlier failure).
     func retry(clipID: UUID, session: EditorSession, store: JournalStore) async {
-        guard phase == .idle, let audio = store.audioData(clipID: clipID) else { return }
+        guard phase == .idle, let audio = store.attachmentData(clipID) else { return }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("retry-\(clipID).m4a")
         do { try audio.write(to: url) } catch { return }
         defer { try? FileManager.default.removeItem(at: url) }

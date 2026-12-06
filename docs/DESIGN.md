@@ -53,6 +53,30 @@ Speech-quality AAC runs roughly 15–30 MB/hour: a daily five-minute entry is we
   Not a full desktop journal; a fast entry point that writes to the same store.
 - **Non-Mac machines:** out of scope. Journaling happens on personal Apple devices.
 
+## Importing past journals
+
+Principle: **lossless.** Every field a source records is mapped onto the entry model where
+it fits, and the source's original record is also kept verbatim inside the sealed entry
+(`source.raw`), so a field not modeled today can be recovered later without re-importing.
+Re-running an import skips entries already present (source app + journal + original id).
+
+The entry model is a superset of the sources: title, text, tags, starred, pinned, all-day,
+time zone, device/OS, location (with accuracy and time zone), weather (temperature,
+conditions, humidity, pressure, wind, visibility, sunrise/sunset, moon phase, provider),
+activity (name, steps), State of Mind, and attachments of any kind (audio, photo, video,
+PDF, other files) with their dates, dimensions, durations, transcripts and locations.
+Sealed content decodes forgivingly, so entries survive future schema changes.
+
+| Source | Export | Status |
+|---|---|---|
+| Day One | JSON export (unzipped): `<Journal>.json` + `photos/ audios/ videos/ pdfs/` named by MD5 | Supported, all fields and media |
+| Apple Notes | macOS 26 File → Export as → Markdown (multi-select works per folder) | Supported: one entry per note, linked images attached, dated by file |
+| Markdown / text | Any folder of `.md` / `.txt` | Supported |
+| Apple Journal | Settings → Apps → Journal → Export All Journal Entries → `AppleJournalEntries.zip` with HTML in `Entries/` | Needs a sample export: the HTML layout is undocumented |
+
+Imports take an unzipped folder (tapping a zip in Files unzips it), which avoids adding a
+zip dependency to a security-sensitive app.
+
 ## Reused from `gabrielsnyder/transcribe`
 
 - `AudioRecorder.swift` (interruption- and salvage-hardened capture)
@@ -68,7 +92,8 @@ decrypting. Text, transcripts, place, weather and audio are sealed.
 
 ## v1 scope
 
-Instant editor, autosave, passive metadata, voice-append, timeline, search, Mac quick capture.
+Instant editor, autosave, passive metadata, voice-append, timeline, search, Mac quick capture,
+import from Day One / Apple Notes / Markdown.
 No analysis yet. Known v1 limit: editing the same entry on two devices at once is
 last-writer-wins.
 

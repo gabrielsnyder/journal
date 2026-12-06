@@ -41,10 +41,24 @@ struct EditorView<Accessory: View>: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
 
-            if !session.content.clips.isEmpty {
-                ClipStrip(clips: session.content.clips,
-                          onRetry: onRetryClip,
-                          onDelete: { session.deleteClip($0) })
+            if let title = session.content.title, !title.isEmpty {
+                Text(title)
+                    .font(.system(.title2, design: .serif).weight(.semibold))
+                    .padding(.horizontal, 20)
+                    .padding(.top, 6)
+            }
+            if !session.content.tags.isEmpty {
+                Text(session.content.tags.map { "#" + $0 }.joined(separator: " "))
+                    .font(.footnote)
+                    .foregroundStyle(.tint)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 2)
+            }
+
+            if !session.content.attachments.isEmpty {
+                AttachmentStrip(attachments: session.content.attachments,
+                                onRetryTranscript: onRetryClip,
+                                onDelete: { session.deleteAttachment($0) })
                     .padding(.top, 8)
             }
 
@@ -112,9 +126,7 @@ struct EntryHeader: View {
                     Text(place)
                 }
                 if let weather = metadata.weather {
-                    Text("·")
-                    Image(systemName: weather.symbolName)
-                    Text(Formatting.temperature(weather.temperatureCelsius))
+                    WeatherLabel(weather: weather)
                 }
             }
             .font(.footnote)
@@ -135,10 +147,28 @@ struct LockedNotice: View {
     }
 }
 
-/// The recordings attached to an entry, each playable.
-struct ClipStrip: View {
-    let clips: [ClipInfo]
-    var onRetry: ((UUID) -> Void)?
+/// Compact "· ☁️ 4°" label; tolerates imported weather with partial fields.
+struct WeatherLabel: View {
+    let weather: WeatherInfo
+
+    var body: some View {
+        if weather.temperatureCelsius != nil || weather.condition != nil {
+            Text("·")
+            Image(systemName: weather.symbolName ?? "thermometer.medium")
+            if let celsius = weather.temperatureCelsius {
+                Text(Formatting.temperature(celsius))
+            } else if let condition = weather.condition {
+                Text(condition)
+            }
+        }
+    }
+}
+
+/// An entry's attachments in a horizontal strip: photo thumbnails, playable
+/// audio, and labeled chips for video, PDF and other files.
+struct AttachmentStrip: View {
+    let attachments: [Attachment]
+    var onRetryTranscript: ((UUID) -> Void)?
     var onDelete: (UUID) -> Void
 
     @Environment(ClipPlayer.self) private var player
@@ -148,36 +178,57 @@ struct ClipStrip: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(clips) { clip in
-                    chip(for: clip)
+                ForEach(attachments) { attachment in
+                    item(for: attachment)
+                        .contextMenu {
+                            Button("Delete Attachment", systemImage: "trash", role: .destructive) {
+                                pendingDelete = attachment.id
+                            }
+                        }
                 }
             }
             .padding(.horizontal, 20)
         }
-        .confirmationDialog("Delete this recording?", isPresented: Binding(
+        .confirmationDialog("Delete this attachment?", isPresented: Binding(
             get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }
         ), titleVisibility: .visible) {
-            Button("Delete Recording", role: .destructive) {
+            Button("Delete", role: .destructive) {
                 if let id = pendingDelete { onDelete(id) }
                 pendingDelete = nil
             }
         } message: {
-            Text("The audio is removed. Any transcribed text stays in the entry.")
+            Text("The file is removed from all your devices. Any transcribed text stays in the entry.")
         }
     }
 
-    private func chip(for clip: ClipInfo) -> some View {
+    @ViewBuilder
+    private func item(for attachment: Attachment) -> some View {
+        switch attachment.kind {
+        case .photo:
+            PhotoThumbnail(attachmentID: attachment.id)
+        case .audio:
+            audioChip(attachment)
+        case .video:
+            chip(icon: "video", label: attachment.duration.map(Formatting.duration) ?? "Video")
+        case .pdf:
+            chip(icon: "doc.richtext", label: attachment.filename ?? "PDF")
+        case .file:
+            chip(icon: "doc", label: attachment.filename ?? attachment.fileExtension.uppercased())
+        }
+    }
+
+    private func audioChip(_ attachment: Attachment) -> some View {
         HStack(spacing: 6) {
             Button {
-                player.toggle(clipID: clip.id) { store.audioData(clipID: clip.id) }
+                player.toggle(clipID: attachment.id) { store.attachmentData(attachment.id) }
             } label: {
-                Image(systemName: player.playingID == clip.id ? "stop.fill" : "play.fill")
+                Image(systemName: player.playingID == attachment.id ? "stop.fill" : "play.fill")
             }
             .buttonStyle(.plain)
-            Text(Formatting.duration(clip.duration))
+            Text(attachment.duration.map(Formatting.duration) ?? attachment.title ?? "Audio")
                 .monospacedDigit()
-            if clip.transcript == nil, let onRetry {
-                Button("Transcribe") { onRetry(clip.id) }
+            if attachment.transcript == nil, let onRetryTranscript {
+                Button("Transcribe") { onRetryTranscript(attachment.id) }
                     .buttonStyle(.plain)
                     .foregroundStyle(.tint)
             }
@@ -186,11 +237,61 @@ struct ClipStrip: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .background(.quaternary, in: Capsule())
-        .contextMenu {
-            Button("Delete Recording", systemImage: "trash", role: .destructive) { pendingDelete = clip.id }
+    }
+
+    private func chip(icon: String, label: String) -> some View {
+        Label(label, systemImage: icon)
+            .lineLimit(1)
+            .font(.footnote)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(.quaternary, in: Capsule())
+    }
+}
+
+/// Decrypts and decodes a photo off the main thread's critical path, once.
+struct PhotoThumbnail: View {
+    let attachmentID: UUID
+    @Environment(JournalStore.self) private var store
+    @State private var image: Image?
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 8).fill(.quaternary)
+            if let image {
+                image.resizable().scaledToFill()
+            } else {
+                Image(systemName: "photo").foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: 72, height: 72)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .task(id: attachmentID) {
+            guard image == nil, let data = store.attachmentData(attachmentID) else { return }
+            image = await Task.detached(priority: .userInitiated) { PlatformImage.thumbnail(from: data) }.value
         }
     }
 }
+
+#if canImport(UIKit)
+import UIKit
+typealias PlatformImage = UIImage
+extension UIImage {
+    static func thumbnail(from data: Data) -> Image? {
+        guard let image = UIImage(data: data),
+              let thumb = image.preparingThumbnail(of: CGSize(width: 216, height: 216)) else { return nil }
+        return Image(uiImage: thumb)
+    }
+}
+#else
+import AppKit
+typealias PlatformImage = NSImage
+extension NSImage {
+    static func thumbnail(from data: Data) -> Image? {
+        NSImage(data: data).map { Image(nsImage: $0) }
+    }
+}
+#endif
 
 enum Formatting {
     static func temperature(_ celsius: Double) -> String {

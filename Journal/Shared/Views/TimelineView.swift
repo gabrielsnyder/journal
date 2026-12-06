@@ -47,7 +47,9 @@ struct TimelineView: View {
     private func matches(_ content: EntryContent, _ needle: String) -> Bool {
         if content.text.localizedStandardContains(needle) { return true }
         if let place = content.metadata.location?.shortLabel, place.localizedStandardContains(needle) { return true }
-        return content.clips.contains { $0.transcript?.localizedStandardContains(needle) ?? false }
+        if let title = content.title, title.localizedStandardContains(needle) { return true }
+        if content.tags.contains(where: { $0.localizedStandardContains(needle) }) { return true }
+        return content.attachments.contains { $0.transcript?.localizedStandardContains(needle) ?? false }
     }
 
     var body: some View {
@@ -119,12 +121,16 @@ struct EntryRow: View {
                     Text(place).lineLimit(1)
                 }
                 if let weather = content?.metadata.weather {
-                    Text("·")
-                    Image(systemName: weather.symbolName)
-                    Text(Formatting.temperature(weather.temperatureCelsius))
+                    WeatherLabel(weather: weather)
                 }
                 Spacer(minLength: 0)
-                if !(content?.clips.isEmpty ?? true) {
+                if content?.starred == true {
+                    Image(systemName: "star.fill").foregroundStyle(.yellow)
+                }
+                if !(content?.attachments(of: .photo).isEmpty ?? true) {
+                    Image(systemName: "photo")
+                }
+                if !(content?.attachments(of: .audio).isEmpty ?? true) {
                     Image(systemName: "waveform")
                 }
             }
@@ -132,6 +138,11 @@ struct EntryRow: View {
             .foregroundStyle(.secondary)
 
             if let content {
+                if let title = content.title, !title.isEmpty, !content.text.isEmpty {
+                    Text(title)
+                        .font(.system(.headline, design: .serif))
+                        .lineLimit(1)
+                }
                 Text(content.preview())
                     .font(.system(.body, design: .serif))
                     .lineLimit(3)

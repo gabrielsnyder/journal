@@ -29,19 +29,21 @@ final class EntryRecord {
     }
 }
 
-/// One recording's audio, sealed. Linked to its entry by id rather than a
-/// SwiftData relationship to keep CloudKit sync simple.
+/// One attachment's bytes (audio, photo, video, PDF…), sealed. Linked to its
+/// entry by id rather than a SwiftData relationship to keep CloudKit sync
+/// simple. External storage keeps large files out of the database file, and
+/// CloudKit syncs them as assets.
 @Model
-final class AudioRecord {
-    var clipID: UUID = UUID()
+final class AttachmentRecord {
+    var attachmentID: UUID = UUID()
     var entryID: UUID = UUID()
     var createdAt: Date = Date.now
-    @Attribute(.externalStorage) var sealedAudio: Data?
+    @Attribute(.externalStorage) var sealedData: Data?
 
-    init(clipID: UUID, entryID: UUID, sealedAudio: Data) {
-        self.clipID = clipID
+    init(attachmentID: UUID, entryID: UUID, sealedData: Data) {
+        self.attachmentID = attachmentID
         self.entryID = entryID
-        self.sealedAudio = sealedAudio
+        self.sealedData = sealedData
     }
 }
 
@@ -65,7 +67,7 @@ enum JournalContainer {
     /// iCloud if the app is signed for it; otherwise a local store, so an
     /// unsigned simulator build still works.
     static func make() -> (ModelContainer, SyncMode) {
-        let schema = Schema([EntryRecord.self, AudioRecord.self])
+        let schema = Schema([EntryRecord.self, AttachmentRecord.self])
         do {
             let config = ModelConfiguration(schema: schema, cloudKitDatabase: .private(cloudKitContainerID))
             return (try ModelContainer(for: schema, configurations: [config]), .iCloud)
@@ -231,17 +233,17 @@ final class JournalStore {
         return record
     }
 
-    func save(_ content: EntryContent, to record: EntryRecord) throws {
+    func save(_ content: EntryContent, to record: EntryRecord, modifiedAt: Date = .now) throws {
         guard let key = keyring.writingKey else { throw StoreError.noKey }
         let sealed = try Sealer.sealValue(content, with: key)
         record.sealedContent = sealed
-        record.modifiedAt = .now
+        record.modifiedAt = modifiedAt
         cache[record.entryID] = Cached(sealed: sealed, content: content)
         try context.save()
     }
 
     func delete(_ record: EntryRecord) {
-        for audio in audioRecords(entryID: record.entryID) { context.delete(audio) }
+        for attachment in attachmentRecords(entryID: record.entryID) { context.delete(attachment) }
         cache[record.entryID] = nil
         context.delete(record)
         try? context.save()
@@ -253,33 +255,40 @@ final class JournalStore {
         return try? context.fetch(descriptor).first
     }
 
-    // MARK: Audio
-
-    func addAudio(_ data: Data, clipID: UUID, entryID: UUID) throws {
-        guard let key = keyring.writingKey else { throw StoreError.noKey }
-        let sealed = try Sealer.sealData(data, with: key)
-        context.insert(AudioRecord(clipID: clipID, entryID: entryID, sealedAudio: sealed))
-        try context.save()
+    /// Dedupe keys of every imported entry already in the journal, so running
+    /// the same import twice doesn't duplicate anything.
+    func importedSourceKeys() -> Set<String> {
+        let records = (try? context.fetch(FetchDescriptor<EntryRecord>())) ?? []
+        return Set(records.compactMap { content(of: $0)?.source?.dedupeKey })
     }
 
-    func audioData(clipID: UUID) -> Data? {
-        let target = clipID
-        var descriptor = FetchDescriptor<AudioRecord>(predicate: #Predicate<AudioRecord> { $0.clipID == target })
+    // MARK: Attachments
+
+    func addAttachment(_ data: Data, attachmentID: UUID, entryID: UUID, save: Bool = true) throws {
+        guard let key = keyring.writingKey else { throw StoreError.noKey }
+        let sealed = try Sealer.sealData(data, with: key)
+        context.insert(AttachmentRecord(attachmentID: attachmentID, entryID: entryID, sealedData: sealed))
+        if save { try context.save() }
+    }
+
+    func attachmentData(_ attachmentID: UUID) -> Data? {
+        let target = attachmentID
+        var descriptor = FetchDescriptor<AttachmentRecord>(predicate: #Predicate<AttachmentRecord> { $0.attachmentID == target })
         descriptor.fetchLimit = 1
-        guard let sealed = (try? context.fetch(descriptor))?.first?.sealedAudio else { return nil }
+        guard let sealed = (try? context.fetch(descriptor))?.first?.sealedData else { return nil }
         return try? Sealer.openData(sealed, keyring: keyring)
     }
 
-    func deleteAudio(clipID: UUID) {
-        let target = clipID
-        let descriptor = FetchDescriptor<AudioRecord>(predicate: #Predicate<AudioRecord> { $0.clipID == target })
+    func deleteAttachment(_ attachmentID: UUID) {
+        let target = attachmentID
+        let descriptor = FetchDescriptor<AttachmentRecord>(predicate: #Predicate<AttachmentRecord> { $0.attachmentID == target })
         for record in (try? context.fetch(descriptor)) ?? [] { context.delete(record) }
         try? context.save()
     }
 
-    private func audioRecords(entryID: UUID) -> [AudioRecord] {
+    private func attachmentRecords(entryID: UUID) -> [AttachmentRecord] {
         let target = entryID
-        let descriptor = FetchDescriptor<AudioRecord>(predicate: #Predicate<AudioRecord> { $0.entryID == target })
+        let descriptor = FetchDescriptor<AttachmentRecord>(predicate: #Predicate<AttachmentRecord> { $0.entryID == target })
         return (try? context.fetch(descriptor)) ?? []
     }
 }

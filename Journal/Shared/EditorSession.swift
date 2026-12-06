@@ -108,36 +108,36 @@ final class EditorSession: Identifiable {
         }
     }
 
-    // MARK: Voice
+    // MARK: Attachments
 
     /// Store a recording's audio right away (before transcription, so the
     /// audio survives even if transcribing fails or the app is killed).
-    func attachClip(audio: Data, duration: TimeInterval) -> UUID? {
+    func attachAudio(_ audio: Data, duration: TimeInterval) -> UUID? {
         guard !isLocked else { return nil }
         beginIfNeeded()
         guard let record else { return nil }
-        let clip = ClipInfo(recordedAt: .now, duration: duration, transcript: nil)
+        let attachment = Attachment(kind: .audio, createdAt: .now, fileExtension: "m4a", duration: duration)
         do {
-            try store.addAudio(audio, clipID: clip.id, entryID: record.entryID)
+            try store.addAttachment(audio, attachmentID: attachment.id, entryID: record.entryID)
         } catch {
             saveError = error.localizedDescription
             return nil
         }
-        content.clips.append(clip)
+        content.attachments.append(attachment)
         saveNow()
-        return clip.id
+        return attachment.id
     }
 
-    func setTranscript(_ transcript: String, for clipID: UUID, appendToText: Bool) {
-        guard let index = content.clips.firstIndex(where: { $0.id == clipID }) else { return }
-        content.clips[index].transcript = transcript
+    func setTranscript(_ transcript: String, for attachmentID: UUID, appendToText: Bool) {
+        guard let index = content.attachments.firstIndex(where: { $0.id == attachmentID }) else { return }
+        content.attachments[index].transcript = transcript
         if appendToText { content.text = EntryRules.appending(transcript, to: content.text) }
         saveNow()
     }
 
-    func deleteClip(_ clipID: UUID) {
-        content.clips.removeAll { $0.id == clipID }
-        store.deleteAudio(clipID: clipID)
+    func deleteAttachment(_ attachmentID: UUID) {
+        content.attachments.removeAll { $0.id == attachmentID }
+        store.deleteAttachment(attachmentID)
         saveNow()
     }
 }

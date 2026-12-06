@@ -9,6 +9,10 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
+                NavigationLink("Import From Another App") { ImportView() }
+            }
+
+            Section {
                 LabeledContent("Storage", value: store.syncMode.label)
             } header: {
                 Text("Sync")

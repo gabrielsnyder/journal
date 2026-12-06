@@ -24,9 +24,10 @@ struct JournalMacApp: App {
         }
 
         Settings {
-            SettingsView()
+            NavigationStack { SettingsView() }
                 .environment(env.store)
-                .frame(width: 460, height: 520)
+                .modelContainer(env.store.container)
+                .frame(width: 520, height: 600)
         }
     }
 }
