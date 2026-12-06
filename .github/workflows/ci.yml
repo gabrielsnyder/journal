@@ -1,15 +1,17 @@
 name: CI
 
 # Compile-check both apps and run the core tests on the self-hosted Mac mini
-# runner (the same machine Transcribe's CI uses). The .xcodeproj is generated
-# from project.yml on each run, so it's never committed or merge-conflicted.
+# runner. The .xcodeproj is generated from project.yml on each run, so it's
+# never committed or merge-conflicted.
 #
 # Unsigned builds: CloudKit, WeatherKit and iCloud Keychain need a signed app,
 # so these jobs prove the code compiles and the crypto works; the apps fall
 # back to a local store when run unsigned.
+#
+# Each step's compiler errors are re-emitted as workflow annotations, so a
+# failure's reason can be read from the check run without the raw log.
 on:
   push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -25,7 +27,7 @@ jobs:
       - uses: actions/checkout@v5
 
       - name: Show toolchain
-        run: xcodebuild -version && swift --version
+        run: xcodebuild -version && swift --version && sw_vers
 
       - name: Generate Xcode project
         run: |
@@ -33,27 +35,33 @@ jobs:
           xcodegen generate
 
       - name: Core tests (macOS)
+        if: always()
         run: |
           set -o pipefail
           xcodebuild test \
             -project Journal.xcodeproj \
             -scheme JournalCoreTests \
-            -destination 'platform=macOS'
+            -destination 'platform=macOS' 2>&1 | tee "$RUNNER_TEMP/tests.log" \
+            || { scripts/annotate-errors.sh "$RUNNER_TEMP/tests.log" "Core tests"; exit 1; }
 
       - name: Build iOS app (simulator)
+        if: always()
         run: |
           set -o pipefail
           xcodebuild build \
             -project Journal.xcodeproj \
             -scheme Journal \
             -destination 'generic/platform=iOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/ios.log" \
+            || { scripts/annotate-errors.sh "$RUNNER_TEMP/ios.log" "iOS build"; exit 1; }
 
       - name: Build macOS app
+        if: always()
         run: |
           set -o pipefail
           xcodebuild build \
             -project Journal.xcodeproj \
             -scheme JournalMac \
             -destination 'generic/platform=macOS' \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/mac.log" \
+            || { scripts/annotate-errors.sh "$RUNNER_TEMP/mac.log" "macOS build"; exit 1; }
