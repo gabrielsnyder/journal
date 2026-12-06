@@ -10,9 +10,11 @@ name: CI
 #
 # Each step's compiler errors are re-emitted as workflow annotations, so a
 # failure's reason can be read from the check run without the raw log.
+#
+# Builds run only for main: on push (e.g. a merged pull request) or by hand.
 on:
   push:
-  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
