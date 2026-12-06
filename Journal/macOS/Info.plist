@@ -2,6 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Encryption is Apple's own (CryptoKit) protecting the user's own data,
+	     which is exempt from export documentation. Answers the App Store
+	     Connect compliance question for every build. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSLocationUsageDescription</key>
 	<string>Journal notes where you were when you wrote an entry. It is encrypted with the entry and only you can read it.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

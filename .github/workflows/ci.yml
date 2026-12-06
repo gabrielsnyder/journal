@@ -67,3 +67,94 @@ jobs:
             -destination 'generic/platform=macOS' \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/mac.log" \
             || { scripts/annotate-errors.sh "$RUNNER_TEMP/mac.log" "macOS build"; exit 1; }
+
+  # Upload the iOS app to TestFlight after a green build on main.
+  #
+  # Signing is automatic, driven by an App Store Connect API key with the
+  # Admin role (Admin is what lets xcodebuild use Apple's cloud-managed
+  # distribution certificate, so no certificate or profile secrets are
+  # needed). Skipped, not failed, until the three secrets exist.
+  deploy:
+    name: Deploy iOS to TestFlight
+    needs: build-and-test
+    runs-on: [self-hosted, macOS]
+    if: github.ref == 'refs/heads/main'
+    concurrency:
+      group: testflight
+      cancel-in-progress: false
+    env:
+      ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
+    steps:
+      - name: Check secrets
+        id: secrets
+        run: |
+          if [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$ASC_KEY_P8" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::App Store Connect API key secrets not set; skipping TestFlight upload."
+          fi
+
+      - uses: actions/checkout@v5
+        if: steps.secrets.outputs.ready == 'true'
+
+      - name: Prepare
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          # Apple's rsync, not Homebrew's: exportArchive passes it -E.
+          echo "/usr/bin" >> "$GITHUB_PATH"
+          xcodegen generate
+          KEY="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
+          echo -n "$ASC_KEY_P8" | base64 --decode > "$KEY"
+          echo "ASC_KEY_PATH=$KEY" >> "$GITHUB_ENV"
+          # UTC, always: TestFlight orders builds by this number.
+          echo "BUILD_NUMBER=$(date -u +%Y%m%d%H%M)" >> "$GITHUB_ENV"
+
+      - name: Archive
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project Journal.xcodeproj \
+            -scheme Journal \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Journal.xcarchive" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP/archive.log" \
+            || { scripts/annotate-errors.sh "$RUNNER_TEMP/archive.log" "Archive"; exit 1; }
+
+      - name: Upload to TestFlight
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          set -o pipefail
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>5S7JH4338X</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          PLIST
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Journal.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP/upload.log" \
+            || { scripts/annotate-errors.sh "$RUNNER_TEMP/upload.log" "Upload"; exit 1; }
+          echo "::notice::Uploaded build $BUILD_NUMBER to App Store Connect."
+
+      - name: Remove API key
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8
