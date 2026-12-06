@@ -1,0 +1,59 @@
+name: CI
+
+# Compile-check both apps and run the core tests on the self-hosted Mac mini
+# runner (the same machine Transcribe's CI uses). The .xcodeproj is generated
+# from project.yml on each run, so it's never committed or merge-conflicted.
+#
+# Unsigned builds: CloudKit, WeatherKit and iCloud Keychain need a signed app,
+# so these jobs prove the code compiles and the crypto works; the apps fall
+# back to a local store when run unsigned.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build iOS + macOS, test core
+    runs-on: [self-hosted, macOS]
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Show toolchain
+        run: xcodebuild -version && swift --version
+
+      - name: Generate Xcode project
+        run: |
+          command -v xcodegen >/dev/null || brew install xcodegen
+          xcodegen generate
+
+      - name: Core tests (macOS)
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project Journal.xcodeproj \
+            -scheme JournalCoreTests \
+            -destination 'platform=macOS'
+
+      - name: Build iOS app (simulator)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project Journal.xcodeproj \
+            -scheme Journal \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Build macOS app
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project Journal.xcodeproj \
+            -scheme JournalMac \
+            -destination 'generic/platform=macOS' \
+            CODE_SIGNING_ALLOWED=NO

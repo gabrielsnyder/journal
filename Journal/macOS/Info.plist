@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSLocationUsageDescription</key>
+	<string>Journal notes where you were when you wrote an entry. It is encrypted with the entry and only you can read it.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Journal notes where you were when you wrote an entry. It is encrypted with the entry and only you can read it.</string>
+</dict>
+</plist>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Journal records your voice when you tap the microphone, so you can speak an entry and keep the audio.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Journal transcribes your recordings on this iPhone. Audio is never sent anywhere to be transcribed.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Journal notes where you were when you wrote an entry. It is encrypted with the entry and only you can read it.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+		<string>remote-notification</string>
+	</array>
+</dict>
+</plist>

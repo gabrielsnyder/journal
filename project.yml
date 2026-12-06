@@ -1,0 +1,72 @@
+# XcodeGen spec. The .xcodeproj is generated, not committed:
+#   brew install xcodegen && xcodegen generate && open Journal.xcodeproj
+name: Journal
+options:
+  bundleIdPrefix: com.gabrielsnyder
+  deploymentTarget:
+    iOS: "26.0"
+    macOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    DEVELOPMENT_TEAM: 5S7JH4338X
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+    GENERATE_INFOPLIST_FILE: YES
+
+targets:
+  Journal:
+    type: application
+    platform: iOS
+    sources:
+      - path: Journal/Shared
+      - path: Journal/iOS
+    settings:
+      base:
+        PRODUCT_NAME: Journal
+        PRODUCT_BUNDLE_IDENTIFIER: com.gabrielsnyder.Journal
+        INFOPLIST_FILE: Journal/iOS/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Journal/iOS/Journal.entitlements
+        TARGETED_DEVICE_FAMILY: "1,2"
+        INFOPLIST_KEY_CFBundleDisplayName: Journal
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+    scheme: {}
+
+  JournalMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: Journal/Shared
+      - path: Journal/macOS
+    settings:
+      base:
+        PRODUCT_NAME: Journal
+        # Same bundle ID as iOS: one app, two platforms, one CloudKit container
+        # and one keychain access group, so the encryption key syncs to both.
+        PRODUCT_BUNDLE_IDENTIFIER: com.gabrielsnyder.Journal
+        INFOPLIST_FILE: Journal/macOS/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Journal/macOS/Journal.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.lifestyle
+    scheme: {}
+
+  # Pure-logic tests (encryption format, keyring, entry rules). Compiles the
+  # Core sources directly, so it needs no host app and no signing.
+  JournalCoreTests:
+    type: bundle.unit-test
+    platform: macOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: Journal/Shared/Core
+      - path: Tests
+    settings:
+      base:
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
+    scheme:
+      testTargets: [JournalCoreTests]

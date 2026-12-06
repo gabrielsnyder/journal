@@ -43,15 +43,15 @@ iPhone ──Tailscale──▶ Mac mini   only for interactive "ask my journal"
 
 ### Audio
 
-Kept for every voice entry. AAC mono ~32 kbps ≈ 14 MB/hour; a daily five-minute entry
-is ~400 MB/year. Stored as encrypted CloudKit assets.
+Kept for every voice entry, stored as encrypted CloudKit assets. Audio is sealed and saved
+the moment recording stops, before transcription, so a failed transcription never loses it.
+Speech-quality AAC runs roughly 15–30 MB/hour: a daily five-minute entry is well under 1 GB/year.
 
 ## Desktop text capture
 
 - **Mac:** a menu-bar quick-capture panel in the macOS target (global hotkey, type, close).
   Not a full desktop journal; a fast entry point that writes to the same store.
-- **Non-Mac machines (open question):** a small tailnet-only endpoint on the Mac mini that
-  accepts text and inserts it as an entry. Reachable only from devices on the tailnet.
+- **Non-Mac machines:** out of scope. Journaling happens on personal Apple devices.
 
 ## Reused from `gabrielsnyder/transcribe`
 
@@ -61,9 +61,16 @@ is ~400 MB/year. Stored as encrypted CloudKit assets.
 - Share Extension + App Group plumbing
 - Self-hosted-runner CI / TestFlight pipeline, including the entitlement re-signing fix
 
+## What stays readable to iCloud
+
+Only each entry's id, creation date and modified date, so the timeline can sort without
+decrypting. Text, transcripts, place, weather and audio are sealed.
+
 ## v1 scope
 
-Instant editor, autosave, passive metadata, voice-append, timeline. No analysis yet.
+Instant editor, autosave, passive metadata, voice-append, timeline, search, Mac quick capture.
+No analysis yet. Known v1 limit: editing the same entry on two devices at once is
+last-writer-wins.
 
 ## Setup only the owner can do
 
